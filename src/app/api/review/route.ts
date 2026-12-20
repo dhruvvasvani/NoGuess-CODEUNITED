@@ -102,18 +102,16 @@ export async function POST(request: Request) {
   const serviceUrl = process.env.REVIEW_API_URL?.trim();
   const serviceToken = process.env.REVIEW_API_TOKEN?.trim();
   if (!serviceUrl || !serviceToken) {
-    if (mode === "fast") {
-      return ruleFallbackResponse(
-        original,
-        language,
-        language === "hi"
+    return ruleFallbackResponse(
+      original,
+      language,
+      mode === "ai"
+        ? language === "hi"
+          ? "डीप AI सेवा कॉन्फ़िगर नहीं है।"
+          : "Deep AI is not configured."
+        : language === "hi"
           ? "Python समीक्षा सेवा कॉन्फ़िगर नहीं है।"
           : "The Python review service is not configured.",
-      );
-    }
-    return jsonError(
-      language === "hi" ? "समीक्षा सेवा कॉन्फ़िगर नहीं है।" : "The review service is not configured.",
-      503,
     );
   }
 
@@ -121,32 +119,20 @@ export async function POST(request: Request) {
   try {
     endpoint = new URL(serviceUrl);
   } catch {
-    if (mode === "fast") {
-      return ruleFallbackResponse(
-        original,
-        language,
-        language === "hi" ? "Python सेवा का URL अमान्य है।" : "The Python service URL is invalid.",
-      );
-    }
-    return jsonError(
-      language === "hi" ? "समीक्षा सेवा का URL अमान्य है।" : "The review service URL is invalid.",
-      503,
+    return ruleFallbackResponse(
+      original,
+      language,
+      language === "hi" ? "Python सेवा का URL अमान्य है।" : "The Python service URL is invalid.",
     );
   }
   if (
     (endpoint.protocol !== "https:" && process.env.NODE_ENV === "production") ||
     (endpoint.protocol !== "https:" && endpoint.protocol !== "http:")
   ) {
-    if (mode === "fast") {
-      return ruleFallbackResponse(
-        original,
-        language,
-        language === "hi" ? "Python सेवा का सुरक्षित URL आवश्यक है।" : "The Python service URL is not secure.",
-      );
-    }
-    return jsonError(
-      language === "hi" ? "समीक्षा सेवा का सुरक्षित URL आवश्यक है।" : "The review service must use HTTPS in production.",
-      503,
+    return ruleFallbackResponse(
+      original,
+      language,
+      language === "hi" ? "Python सेवा का सुरक्षित URL आवश्यक है।" : "The Python service URL is not secure.",
     );
   }
 
@@ -155,11 +141,12 @@ export async function POST(request: Request) {
     try {
       supabaseConfig = getSupabaseServerConfig();
     } catch {
-      return jsonError(
+      return ruleFallbackResponse(
+        original,
+        language,
         language === "hi"
-          ? "AI समीक्षा उपलब्ध नहीं है क्योंकि उपयोग सुरक्षा कॉन्फ़िगर नहीं है।"
-          : "Deep AI review is unavailable because usage protection is not configured.",
-        503,
+          ? "उपयोग सीमा की सुरक्षा कॉन्फ़िगर नहीं है।"
+          : "Deep AI rate-limit protection is not configured.",
       );
     }
 
@@ -179,11 +166,12 @@ export async function POST(request: Request) {
         },
       );
       if (!limitResponse.ok) {
-        return jsonError(
+        return ruleFallbackResponse(
+          original,
+          language,
           language === "hi"
-            ? "AI समीक्षा अभी उपलब्ध नहीं है क्योंकि उपयोग सीमा जाँची नहीं जा सकी।"
-            : "Deep AI review is unavailable because its usage limit could not be checked.",
-          503,
+            ? "उपयोग सीमा सत्यापित नहीं हो सकी।"
+            : "Deep AI's usage limit could not be verified.",
         );
       }
       const allowed: unknown = await limitResponse.json();
@@ -196,11 +184,12 @@ export async function POST(request: Request) {
         );
       }
     } catch {
-      return jsonError(
+      return ruleFallbackResponse(
+        original,
+        language,
         language === "hi"
-          ? "AI समीक्षा अभी उपलब्ध नहीं है क्योंकि उपयोग सीमा जाँची नहीं जा सकी।"
-          : "Deep AI review is unavailable because its usage limit could not be checked.",
-        503,
+          ? "उपयोग सीमा जाँची नहीं जा सकी।"
+          : "Deep AI's usage limit could not be checked.",
       );
     }
   }
@@ -230,13 +219,13 @@ export async function POST(request: Request) {
         typeof payload.detail === "string"
           ? payload.detail
           : null;
-      if (mode === "fast" && upstream.status !== 400 && upstream.status !== 422) {
+      if (upstream.status !== 400 && upstream.status !== 422 && upstream.status !== 429) {
         return ruleFallbackResponse(
           original,
           language,
           language === "hi"
-            ? "Python सेवा अभी उपलब्ध नहीं है।"
-            : "The Python service is unavailable.",
+            ? mode === "ai" ? "डीप AI सेवा उपलब्ध नहीं है।" : "Python सेवा अभी उपलब्ध नहीं है।"
+            : mode === "ai" ? "Deep AI service is unavailable." : "The Python service is unavailable.",
         );
       }
       const status = upstream.status >= 500 ? 503 : upstream.status;
@@ -248,49 +237,31 @@ export async function POST(request: Request) {
 
     const result: unknown = await upstream.json();
     if (typeof result !== "object" || result === null || !("items" in result)) {
-      if (mode === "fast") {
-        return ruleFallbackResponse(
-          original,
-          language,
-          language === "hi"
-            ? "Python सेवा से अमान्य जवाब मिला।"
-            : "The Python service returned an invalid response.",
-        );
-      }
-      return jsonError(
-        language === "hi" ? "समीक्षा सेवा से अमान्य जवाब मिला।" : "The review service returned an invalid response.",
-        502,
+      return ruleFallbackResponse(
+        original,
+        language,
+        language === "hi"
+          ? "Python सेवा से अमान्य जवाब मिला।"
+          : "The Python service returned an invalid response.",
       );
     }
     return Response.json(result, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     if (error instanceof DOMException && error.name === "TimeoutError") {
-      if (mode === "fast") {
-        return ruleFallbackResponse(
-          original,
-          language,
-          language === "hi"
-            ? "Python सेवा से जवाब मिलने में अधिक समय लगा।"
-            : "The Python service timed out.",
-        );
-      }
-      return jsonError(
-        language === "hi" ? "समीक्षा में समय अधिक लगा। फिर कोशिश करें।" : "The review timed out. Please try again.",
-        504,
-      );
-    }
-    if (mode === "fast") {
       return ruleFallbackResponse(
         original,
         language,
         language === "hi"
-          ? "Python सेवा तक पहुँचा नहीं जा सका।"
-          : "The Python service could not be reached.",
+          ? "Python सेवा से जवाब मिलने में अधिक समय लगा।"
+          : "The Python service timed out.",
       );
     }
-    return jsonError(
-      language === "hi" ? "समीक्षा सेवा तक पहुँचा नहीं जा सका।" : "The review service could not be reached.",
-      503,
+    return ruleFallbackResponse(
+      original,
+      language,
+      language === "hi"
+        ? "Python सेवा तक पहुँचा नहीं जा सका।"
+        : "The Python service could not be reached.",
     );
   }
 }
