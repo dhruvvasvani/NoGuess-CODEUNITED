@@ -1,6 +1,6 @@
 # NoGuess
 
-NoGuess turns a client message into an evidence-backed draft brief. **Instant Check** uses a deterministic Python rules engine at no Gemini cost. **Deep AI Review** is optional: it sends the message to Gemini 2.5 Flash for additional extraction, then verifies every cited phrase on the server before a finding can be Confirmed.
+NoGuess turns a client message into an evidence-backed draft brief. **Instant Check** uses a deterministic Python rules engine at no Gemini cost. **Deep AI Review** is optional: when its backend and usage protection are configured, it sends the message to Gemini 2.5 Flash and verifies every cited phrase on the server before a finding can be Confirmed. If Deep AI is unavailable, the app returns a clearly labeled rule-scan fallback instead of an unhandled service-configuration error.
 
 The app has no user accounts or billing. Drafts are autosaved in the browser's LocalStorage. Review messages are processed in memory and are not written to the app database or logged by the application code. Hosting providers may retain infrastructure metadata. Creating an approval link intentionally stores the edited brief and the client's response in Supabase; it does not store the original pasted message.
 
@@ -47,13 +47,13 @@ The frontend is hosted on Vercel and the FastAPI service is designed for Render.
 5. Optionally set `NEXT_PUBLIC_SITE_URL` for social-share metadata, then redeploy Vercel.
 6. Before a demo, visit the Render `/healthz` endpoint and wait for `{"status":"ok"}`. Render's free service may sleep and take time to wake up.
 
-The browser calls only the same-origin Next.js Route Handler. It forwards requests to FastAPI using a server-only token; the browser never receives the Gemini or internal service credentials. FastAPI does not enable cross-origin browser access. Deep AI is limited to five reviews per hour per network. If Supabase cannot check the limit, the AI request is blocked. Fast mode does not call Gemini.
+The browser calls only the same-origin Next.js Route Handler. It forwards requests to FastAPI using a server-only token; the browser never receives the Gemini or internal service credentials. FastAPI does not enable cross-origin browser access. Deep AI is limited to five reviews per hour per network. If Supabase cannot check the limit, no AI request is sent and the user receives the rule-scan fallback. Fast mode does not call Gemini.
 
 ## Review behavior
 
 - Both modes accept 10–5,000 characters, including an optional client reply.
-- FastAPI validates the input, classifies requirements as `confirmed`, `unclear`, or `missing`, scans common English/Hindi/Hinglish vague terms, and returns a rule-based brief and prioritized questions. If FastAPI is not configured or unavailable, the Next.js route returns its clearly labeled, limited TypeScript rule scan for Instant Check; Deep AI still requires FastAPI.
-- Deep AI requests Gemini's structured JSON output, retries one time on provider/network failure, then returns the deterministic rule review if AI is unavailable.
+- FastAPI validates the input, classifies requirements as `confirmed`, `unclear`, or `missing`, scans common English/Hindi/Hinglish vague terms, and returns a rule-based brief and prioritized questions. If FastAPI is not configured or unavailable, the Next.js route returns its clearly labeled, limited TypeScript rule scan for either review button.
+- Deep AI requests Gemini's structured JSON output, retries once on provider/network failure, and returns a clearly labeled deterministic rule review if Gemini, FastAPI, or required usage protection is unavailable. The five-per-hour AI limit remains enforced; when it cannot be checked, no Gemini request is sent.
 - Python verifies quotes against the original text, corrects offsets when the model's offsets are wrong, and downgrades unsupported confirmations to `unclear` with a “no source” label. Offsets are emitted in JavaScript UTF-16 units for source highlighting.
 - The editable brief includes only Confirmed findings with a verified source quote. Missing or unclear details remain “To be confirmed.”
 - Rule checks are estimation aids, not legal, feasibility, or pricing advice. Always review the questions and findings with the client.
