@@ -1,7 +1,9 @@
+import { createHmac } from "node:crypto";
 import { dedupeQuestions, type ReviewItem, type ReviewResult } from "@/lib/review";
 import type { AppLanguage } from "@/lib/messages";
 import { createRuleFallback, isQuestionLikeQuote, scanVagueTerms } from "@/lib/rule-engine";
 import { createScopeProtection, getScopeQuestions } from "@/lib/scope-protection";
+import { getSupabaseServerConfig, supabaseFetch } from "@/lib/supabase-server";
 
 type AiItem = {
   category?: string;
@@ -184,6 +186,58 @@ export async function POST(request: Request) {
       language,
       language === "hi" ? "AI कॉन्फ़िगर नहीं है।" : "AI is not configured.",
     );
+  }
+
+  let supabaseConfig: ReturnType<typeof getSupabaseServerConfig>;
+  try {
+    supabaseConfig = getSupabaseServerConfig();
+  } catch {
+    return Response.json({
+      error: language === "hi"
+        ? "AI समीक्षा अभी उपलब्ध नहीं है क्योंकि उपयोग सुरक्षा सेट नहीं है।"
+        : "AI review is unavailable because usage protection is not configured.",
+    }, { status: 503 });
+  }
+
+  const clientAddress = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim()
+    || request.headers.get("x-real-ip")
+    || "unknown";
+  // Keep review requests in a separate hourly bucket from approval-link creation.
+  const clientHash = createHmac("sha256", supabaseConfig.serviceRoleKey)
+    .update(`review:${clientAddress}`)
+    .digest("hex");
+
+  try {
+    const limitResponse = await supabaseFetch(
+      supabaseConfig,
+      "rpc/consume_noguess_approval_limit",
+      {
+        method: "POST",
+        body: JSON.stringify({ p_client_hash: clientHash }),
+      },
+    );
+    if (!limitResponse.ok) {
+      return Response.json({
+        error: language === "hi"
+          ? "AI समीक्षा अभी उपलब्ध नहीं है क्योंकि उपयोग सीमा जाँची नहीं जा सकी।"
+          : "AI review is unavailable because the usage limit could not be checked.",
+      }, { status: 503 });
+    }
+
+    const allowed = await limitResponse.json();
+    if (allowed !== true) {
+      return Response.json({
+        error: language === "hi"
+          ? "इस नेटवर्क से एक घंटे में 5 AI समीक्षाओं की सीमा पूरी हो गई है। कुछ देर बाद फिर कोशिश करें।"
+          : "This network has reached the limit of 5 AI reviews per hour. Please try again later.",
+      }, { status: 429 });
+    }
+  } catch {
+    return Response.json({
+      error: language === "hi"
+        ? "AI समीक्षा अभी उपलब्ध नहीं है क्योंकि उपयोग सीमा जाँची नहीं जा सकी।"
+        : "AI review is unavailable because the usage limit could not be checked.",
+    }, { status: 503 });
   }
 
   const outputLanguage = language === "hi" ? "Hindi, written in Devanagari" : "English";

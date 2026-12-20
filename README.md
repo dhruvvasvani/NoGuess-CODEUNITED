@@ -21,18 +21,18 @@ Create `.env.local` in the project root:
 GEMINI_API_KEY=your_server_side_api_key
 GEMINI_MODEL=gemini-2.5-flash
 
-# Required only for client approval links:
+# Required for Gemini review rate limiting and client approval links:
 SUPABASE_URL=https://your-project.supabase.co
 SUPABASE_SERVICE_ROLE_KEY=your_server_only_service_role_key
 ```
 
-Keep both secrets server-side; never add them to a `NEXT_PUBLIC_*` variable or commit them. The Gemini key is read by the server Route Handler. Reviews and the local draft still work without Supabase, but creating or checking approval links requires the Supabase variables and migration below.
+Keep both secrets server-side; never add them to a `NEXT_PUBLIC_*` variable or commit them. The Gemini key is read by the server Route Handler. Without a Gemini key, local rule-based reviews still work without Supabase. When Gemini is enabled, Supabase is required to enforce a limit of five AI reviews per hour per network. The app stores only a keyed hash of the client IP and its hourly attempt count for rate limiting, never the IP or chat text. If Supabase cannot verify the limit, the Gemini request is blocked.
 
-### Set up Supabase approval storage
+### Set up Supabase rate limiting and approval storage
 
 1. Create a Supabase project and set `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` in `.env.local`.
 2. Apply [`supabase/migrations/20261220000000_noguess_approvals.sql`](supabase/migrations/20261220000000_noguess_approvals.sql) to that project.
-3. Restart the dev server and create a client approval link from a completed review.
+3. Restart the dev server. The migration provides the hourly counter used by Gemini reviews and approval-link creation.
 
 Links are bearer links: anyone who has the URL can view the shared brief and submit one response. Links expire after 30 days. Supabase stores the edited brief/checklist/questions, scope safeguards, and response/name/timestamps; it does not store the original pasted client message. The app has no user accounts or link revocation UI yet. Do not share passwords, payment details, or other sensitive information.
 
@@ -41,7 +41,7 @@ Links are bearer links: anyone who has the URL can view the shared brief and sub
 1. Push this repository to GitHub.
 2. In Vercel, choose **Add New → Project** and import the repository.
 3. Add `GEMINI_API_KEY` and `GEMINI_MODEL` to the Vercel project environment variables.
-4. To enable approval links, also add `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY`, then apply the Supabase migration above.
+4. To enable Gemini-backed reviews or approval links, add `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY`, then apply the Supabase migration above.
 5. Optionally set `NEXT_PUBLIC_SITE_URL` to the canonical public URL for social-share metadata. Vercel's `VERCEL_URL` is used when this is not set.
 6. Keep the detected Next.js settings and select **Deploy**.
 
