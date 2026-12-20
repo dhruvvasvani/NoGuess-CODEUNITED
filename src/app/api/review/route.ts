@@ -1,4 +1,5 @@
 import { createHmac } from "node:crypto";
+import { createRuleFallback } from "@/lib/rule-engine";
 import { getSupabaseServerConfig, supabaseFetch } from "@/lib/supabase-server";
 
 export const maxDuration = 60;
@@ -29,6 +30,22 @@ function normalizeStatus(status: unknown): PriorReviewItem["status"] {
 
 function jsonError(message: string, status: number): Response {
   return Response.json({ error: message }, { status });
+}
+
+function ruleFallbackResponse(
+  original: string,
+  language: "en" | "hi",
+  reason: string,
+): Response {
+  return Response.json(
+    {
+      ...createRuleFallback(original, language),
+      mode: "fast",
+      fallback: true,
+      fallbackReason: reason,
+    },
+    { headers: { "Cache-Control": "no-store" } },
+  );
 }
 
 export async function POST(request: Request) {
@@ -85,6 +102,15 @@ export async function POST(request: Request) {
   const serviceUrl = process.env.REVIEW_API_URL?.trim();
   const serviceToken = process.env.REVIEW_API_TOKEN?.trim();
   if (!serviceUrl || !serviceToken) {
+    if (mode === "fast") {
+      return ruleFallbackResponse(
+        original,
+        language,
+        language === "hi"
+          ? "Python समीक्षा सेवा कॉन्फ़िगर नहीं है।"
+          : "The Python review service is not configured.",
+      );
+    }
     return jsonError(
       language === "hi" ? "समीक्षा सेवा कॉन्फ़िगर नहीं है।" : "The review service is not configured.",
       503,
@@ -95,6 +121,13 @@ export async function POST(request: Request) {
   try {
     endpoint = new URL(serviceUrl);
   } catch {
+    if (mode === "fast") {
+      return ruleFallbackResponse(
+        original,
+        language,
+        language === "hi" ? "Python सेवा का URL अमान्य है।" : "The Python service URL is invalid.",
+      );
+    }
     return jsonError(
       language === "hi" ? "समीक्षा सेवा का URL अमान्य है।" : "The review service URL is invalid.",
       503,
@@ -104,6 +137,13 @@ export async function POST(request: Request) {
     (endpoint.protocol !== "https:" && process.env.NODE_ENV === "production") ||
     (endpoint.protocol !== "https:" && endpoint.protocol !== "http:")
   ) {
+    if (mode === "fast") {
+      return ruleFallbackResponse(
+        original,
+        language,
+        language === "hi" ? "Python सेवा का सुरक्षित URL आवश्यक है।" : "The Python service URL is not secure.",
+      );
+    }
     return jsonError(
       language === "hi" ? "समीक्षा सेवा का सुरक्षित URL आवश्यक है।" : "The review service must use HTTPS in production.",
       503,
@@ -190,6 +230,15 @@ export async function POST(request: Request) {
         typeof payload.detail === "string"
           ? payload.detail
           : null;
+      if (mode === "fast" && upstream.status !== 400 && upstream.status !== 422) {
+        return ruleFallbackResponse(
+          original,
+          language,
+          language === "hi"
+            ? "Python सेवा अभी उपलब्ध नहीं है।"
+            : "The Python service is unavailable.",
+        );
+      }
       const status = upstream.status >= 500 ? 503 : upstream.status;
       return jsonError(
         detail ?? (language === "hi" ? "समीक्षा पूरी नहीं हो सकी।" : "The review could not be completed."),
@@ -199,6 +248,15 @@ export async function POST(request: Request) {
 
     const result: unknown = await upstream.json();
     if (typeof result !== "object" || result === null || !("items" in result)) {
+      if (mode === "fast") {
+        return ruleFallbackResponse(
+          original,
+          language,
+          language === "hi"
+            ? "Python सेवा से अमान्य जवाब मिला।"
+            : "The Python service returned an invalid response.",
+        );
+      }
       return jsonError(
         language === "hi" ? "समीक्षा सेवा से अमान्य जवाब मिला।" : "The review service returned an invalid response.",
         502,
@@ -207,9 +265,27 @@ export async function POST(request: Request) {
     return Response.json(result, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     if (error instanceof DOMException && error.name === "TimeoutError") {
+      if (mode === "fast") {
+        return ruleFallbackResponse(
+          original,
+          language,
+          language === "hi"
+            ? "Python सेवा से जवाब मिलने में अधिक समय लगा।"
+            : "The Python service timed out.",
+        );
+      }
       return jsonError(
         language === "hi" ? "समीक्षा में समय अधिक लगा। फिर कोशिश करें।" : "The review timed out. Please try again.",
         504,
+      );
+    }
+    if (mode === "fast") {
+      return ruleFallbackResponse(
+        original,
+        language,
+        language === "hi"
+          ? "Python सेवा तक पहुँचा नहीं जा सका।"
+          : "The Python service could not be reached.",
       );
     }
     return jsonError(

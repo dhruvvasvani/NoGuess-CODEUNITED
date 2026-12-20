@@ -52,7 +52,7 @@ The browser calls only the same-origin Next.js Route Handler. It forwards reques
 ## Review behavior
 
 - Both modes accept 10–5,000 characters, including an optional client reply.
-- FastAPI validates the input, classifies requirements as `confirmed`, `unclear`, or `missing`, scans common English/Hindi/Hinglish vague terms, and returns a rule-based brief and prioritized questions.
+- FastAPI validates the input, classifies requirements as `confirmed`, `unclear`, or `missing`, scans common English/Hindi/Hinglish vague terms, and returns a rule-based brief and prioritized questions. If FastAPI is not configured or unavailable, the Next.js route returns its clearly labeled, limited TypeScript rule scan for Instant Check; Deep AI still requires FastAPI.
 - Deep AI requests Gemini's structured JSON output, retries one time on provider/network failure, then returns the deterministic rule review if AI is unavailable.
 - Python verifies quotes against the original text, corrects offsets when the model's offsets are wrong, and downgrades unsupported confirmations to `unclear` with a “no source” label. Offsets are emitted in JavaScript UTF-16 units for source highlighting.
 - The editable brief includes only Confirmed findings with a verified source quote. Missing or unclear details remain “To be confirmed.”
