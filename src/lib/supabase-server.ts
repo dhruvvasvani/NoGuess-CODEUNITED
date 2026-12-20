@@ -2,20 +2,20 @@ import { createHash } from "node:crypto";
 
 export type SupabaseServerConfig = {
   url: string;
-  serviceRoleKey: string;
+  secretKey: string;
 };
 
 export function getSupabaseServerConfig(): SupabaseServerConfig {
   const url = process.env.SUPABASE_URL?.trim().replace(/\/+$/, "");
-  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
-  if (!url || !serviceRoleKey) {
-    throw new Error("Supabase approval storage is not configured.");
+  const secretKey = process.env.SUPABASE_SECRET_KEY?.trim();
+  if (!url || !secretKey || !secretKey.startsWith("sb_secret_")) {
+    throw new Error("Supabase server credentials are not configured.");
   }
   const parsedUrl = new URL(url);
   if (process.env.NODE_ENV === "production" && parsedUrl.protocol !== "https:") {
     throw new Error("Supabase must use HTTPS in production.");
   }
-  return { url, serviceRoleKey };
+  return { url, secretKey };
 }
 
 export function hashApprovalToken(token: string): string {
@@ -31,8 +31,7 @@ export async function supabaseFetch(
     ...init,
     cache: "no-store",
     headers: {
-      apikey: config.serviceRoleKey,
-      Authorization: `Bearer ${config.serviceRoleKey}`,
+      apikey: config.secretKey,
       "Content-Type": "application/json",
       ...init.headers,
     },

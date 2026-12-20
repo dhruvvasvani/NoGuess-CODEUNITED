@@ -12,10 +12,15 @@
 
 # testing
 /coverage
+/.pytest_cache/
+__pycache__/
+*.py[cod]
+/.venv/
 
 # next.js
 /.next/
 /out/
+/backend/.venv/
 
 # production
 /build

@@ -4952,6 +4952,14 @@ body {
   line-height: 1.5;
 }
 
+.deep-ai-note {
+  margin: 8px 0 0;
+  color: #66776f;
+  font-size: 12px;
+  line-height: 1.5;
+  text-align: right;
+}
+
 .request-action-buttons {
   display: flex;
   align-items: center;
@@ -5047,6 +5055,10 @@ body {
   color: #e0c58b;
 }
 
+:root[data-theme="dark"] .deep-ai-note {
+  color: #a5b8ad;
+}
+
 :root[data-theme="dark"] .not-found-card h1 {
   color: #e0eee6;
 }
@@ -5076,6 +5088,10 @@ body {
 
   .request-action-buttons > button {
     width: 100%;
+  }
+
+  .deep-ai-note {
+    text-align: left;
   }
 
   .answer-back-box .request-actions {

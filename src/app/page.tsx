@@ -9,6 +9,7 @@ import {
   SAMPLE_REQUEST,
   dedupeQuestions,
   type ReviewItem,
+  type ReviewMode,
   type ReviewResult,
 } from "@/lib/review";
 import { messages, type AppLanguage } from "@/lib/messages";
@@ -143,6 +144,7 @@ export default function Home() {
   const [shareFeedback, setShareFeedback] = useState("");
   const [shareFeedbackError, setShareFeedbackError] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
+  const [activeReviewMode, setActiveReviewMode] = useState<ReviewMode | null>(null);
   const [hydrated, setHydrated] = useState(false);
   const skipNextDraftSave = useRef(false);
   const t = messages[language];
@@ -244,7 +246,11 @@ export default function Home() {
     [review],
   );
 
-  async function runReview(requestText = request, clientReply?: string) {
+  async function runReview(
+    requestText = request,
+    clientReply?: string,
+    reviewMode: ReviewMode = "fast",
+  ) {
     const trimmed = requestText.trim();
     const trimmedReply = clientReply?.trim() ?? "";
     if (trimmed.length < 10) {
@@ -266,6 +272,7 @@ export default function Home() {
     setError("");
     setNotice("");
     setIsLoading(true);
+    setActiveReviewMode(reviewMode);
 
     try {
       const response = await fetch("/api/review", {
@@ -274,6 +281,7 @@ export default function Home() {
         body: JSON.stringify({
           request: trimmed,
           language,
+          mode: reviewMode,
           ...(clientReply !== undefined
             ? {
                 reply: trimmedReply,
@@ -310,7 +318,9 @@ export default function Home() {
       setNotice(
         nextReview.fallback
           ? t.fallbackNotice.replace("{reason}", nextReview.fallbackReason ?? t.reviewFailed)
-          : t.completed,
+          : nextReview.mode === "fast" || reviewMode === "fast"
+            ? t.fastCompleted
+            : t.completed,
       );
     } catch (caught) {
       setNotice("");
@@ -321,6 +331,7 @@ export default function Home() {
       );
     } finally {
       setIsLoading(false);
+      setActiveReviewMode(null);
     }
   }
 
@@ -762,18 +773,33 @@ export default function Home() {
               className="try-sample-button"
               onClick={() => {
                 setRequest(SAMPLE_REQUEST);
-                void runReview(SAMPLE_REQUEST);
+                void runReview(SAMPLE_REQUEST, undefined, "fast");
               }}
               type="button"
               disabled={isLoading}
             >
               {t.trySample}
             </button>
-            <button className="primary-button" onClick={() => void runReview()} type="button" disabled={isLoading}>
-            {isLoading ? t.reviewing : t.reviewButton} <span aria-hidden="true">{isLoading ? "◌" : "→"}</span>
+            <button
+              className="try-sample-button"
+              onClick={() => void runReview(request, undefined, "fast")}
+              type="button"
+              disabled={isLoading}
+            >
+              {isLoading && activeReviewMode === "fast" ? t.reviewing : t.instantCheck}
+            </button>
+            <button
+              className="primary-button"
+              onClick={() => void runReview(request, undefined, "ai")}
+              type="button"
+              disabled={isLoading}
+            >
+              {isLoading && activeReviewMode === "ai" ? t.deepAiReviewing : t.deepAiReview}
+              <span aria-hidden="true">{isLoading && activeReviewMode === "ai" ? "◌" : "→"}</span>
             </button>
           </div>
         </div>
+        <p className="deep-ai-note">{t.deepAiNote}</p>
         {(error || notice) && (
           <p className={`feedback ${error ? "feedback-error" : "feedback-success"}`} role={error ? "alert" : "status"}>
             {error || notice}
@@ -804,14 +830,24 @@ export default function Home() {
           />
           <div className="request-actions">
             <p className="privacy-warning">{t.privacyWarning}</p>
-            <button
-              className="primary-button"
-              onClick={() => void runReview(review.original, reply)}
-              type="button"
-              disabled={isLoading}
-            >
-              {isLoading ? t.answeringReply : t.reviewReply}
-            </button>
+            <div className="request-action-buttons">
+              <button
+                className="try-sample-button"
+                onClick={() => void runReview(review.original, reply, "fast")}
+                type="button"
+                disabled={isLoading}
+              >
+                {isLoading && activeReviewMode === "fast" ? t.answeringReply : t.reviewReply}
+              </button>
+              <button
+                className="primary-button"
+                onClick={() => void runReview(review.original, reply, "ai")}
+                type="button"
+                disabled={isLoading}
+              >
+                {isLoading && activeReviewMode === "ai" ? t.deepAiReviewing : t.deepAiReply}
+              </button>
+            </div>
           </div>
         </section>
       )}
@@ -849,7 +885,9 @@ export default function Home() {
               <span className="panel-index">02</span>
               <div><h3 id="findings-title">{t.requirementCheck}</h3><p>{t.pointsToReview.replace("{count}", String(review.items.length))}</p></div>
             </div>
-            <span className="rules-tag">{review.fallback ? t.ruleScan : t.evidenceVerified}</span>
+            <span className="rules-tag">
+              {review.fallback || review.mode === "fast" ? t.ruleScan : t.evidenceVerified}
+            </span>
           </div>
           <div className="finding-list">
             {review.items.map((item) => (
@@ -882,6 +920,8 @@ export default function Home() {
           <div className="panel-footnote">
             {review.fallback
               ? t.fallbackFootnote
+              : review.mode === "fast"
+                ? t.fastFootnote
               : t.aiFootnote}
           </div>
         </section>

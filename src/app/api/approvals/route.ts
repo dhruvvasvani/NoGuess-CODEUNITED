@@ -133,15 +133,15 @@ export async function POST(request: Request) {
   } catch {
     return Response.json({
       error: language === "hi"
-        ? "Supabase सेटअप नहीं है। SUPABASE_URL और SUPABASE_SERVICE_ROLE_KEY जोड़ें।"
-        : "Supabase is not configured. Set SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY.",
+        ? "Supabase सेटअप नहीं है। SUPABASE_URL और SUPABASE_SECRET_KEY जोड़ें।"
+        : "Supabase is not configured. Set SUPABASE_URL and SUPABASE_SECRET_KEY.",
     }, { status: 503 });
   }
 
   const clientAddress = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim()
     || request.headers.get("x-real-ip")
     || "unknown";
-  const clientHash = createHmac("sha256", config.serviceRoleKey).update(clientAddress).digest("hex");
+  const clientHash = createHmac("sha256", config.secretKey).update(clientAddress).digest("hex");
 
   try {
     const limitResponse = await supabaseFetch(config, "rpc/consume_noguess_approval_limit", {

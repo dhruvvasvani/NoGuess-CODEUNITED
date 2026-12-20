@@ -6,6 +6,7 @@ export type RequirementCategory =
   | "Design"
   | "Responsibility"
   | "Planning";
+export type ReviewMode = "fast" | "ai";
 
 export type ReviewItem = {
   id: string;
@@ -66,6 +67,7 @@ export type ReviewResult = {
   checklist: string[];
   brief: string;
   language?: "en" | "hi";
+  mode?: ReviewMode;
   fallback?: boolean;
   fallbackReason?: string;
   scopeProtection?: ScopeProtection;
